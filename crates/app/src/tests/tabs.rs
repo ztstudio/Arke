@@ -678,6 +678,7 @@ fn the_workspace_name_comes_back_with_the_session(cx: &mut TestAppContext) {
     let tab = |path: &str| SessionTab {
         panes: vec![p(path)],
         active_pane: 0,
+        stacked: None,
         ratio: 0.5,
         pinned: false,
         name: None,
@@ -4054,6 +4055,7 @@ fn a_saved_workspace_has_its_own_pinned_tabs(cx: &mut TestAppContext) {
     let tab = |path: &str, pinned: bool| SessionTab {
         panes: vec![p(path)],
         active_pane: 0,
+        stacked: None,
         ratio: 0.5,
         pinned,
         name: None,
@@ -4365,6 +4367,7 @@ fn restored_pinned_tabs_are_locked(cx: &mut TestAppContext) {
     let tab = |path: &str, pinned: bool| SessionTab {
         panes: vec![p(path)],
         active_pane: 0,
+        stacked: None,
         ratio: 0.5,
         pinned,
         name: None,
@@ -4656,6 +4659,7 @@ fn session_restore_brings_back_several_home_tabs(cx: &mut TestAppContext) {
     let tab = |path: &str, home: bool| SessionTab {
         panes: vec![p(path)],
         active_pane: 0,
+        stacked: None,
         ratio: 0.5,
         pinned: false,
         name: None,
@@ -4717,6 +4721,7 @@ fn session_restore_brings_back_settings_and_recycle_bin_tabs(cx: &mut TestAppCon
     let tab = |path: &str, page: Option<SessionPage>| SessionTab {
         panes: vec![p(path)],
         active_pane: 0,
+        stacked: None,
         ratio: 0.5,
         pinned: false,
         name: None,

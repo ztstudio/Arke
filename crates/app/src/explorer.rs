@@ -759,6 +759,8 @@ pub(crate) enum ExplorerEvent {
     },
     /// Split or unsplit the current tab.
     ToggleSplit,
+    SplitGrid,
+    ToggleRows,
     /// This pane was clicked (becomes the active side in dual pane).
     Activated,
     /// Dual pane: switch to the other side.
@@ -881,6 +883,9 @@ pub(crate) struct PaneInfo {
     /// The window has two folders beside each other: [`Self::split`], or one waiting behind this
     /// pane because the window is too narrow for both.
     pub(crate) beside: bool,
+    pub(crate) stacked: bool,
+    pub(crate) vertical: bool,
+    pub(crate) grid: bool,
     /// This is the active side.
     pub(crate) active: bool,
     /// Current folder of the other pane (copy/move destination).
@@ -909,6 +914,9 @@ impl Default for PaneInfo {
         Self {
             split: false,
             beside: false,
+            stacked: false,
+            vertical: false,
+            grid: false,
             active: true,
             peer: None,
             share: 1.,

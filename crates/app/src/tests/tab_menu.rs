@@ -256,6 +256,7 @@ fn the_name_is_saved_and_loaded(cx: &mut TestAppContext) {
     let tab = |path: &str, pinned: bool, name: Option<&str>| SessionTab {
         panes: vec![p(path)],
         active_pane: 0,
+        stacked: None,
         ratio: 0.5,
         pinned,
         name: name.map(str::to_owned),

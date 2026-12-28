@@ -3564,6 +3564,7 @@ fn saved_tab(path: &str, home: bool) -> crate::settings::SessionTab {
     crate::settings::SessionTab {
         panes: vec![PathBuf::from(path)],
         active_pane: 0,
+        stacked: None,
         ratio: 0.5,
         pinned: false,
         name: None,

@@ -113,6 +113,7 @@ fn tab(path: &str) -> SessionTab {
     SessionTab {
         panes: vec![p(path)],
         active_pane: 0,
+        stacked: None,
         ratio: 0.5,
         pinned: false,
         name: None,

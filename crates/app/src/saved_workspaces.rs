@@ -616,6 +616,7 @@ mod tests {
         SessionTab {
             panes: paths.iter().map(PathBuf::from).collect(),
             active_pane: 0,
+            stacked: None,
             ratio: 0.5,
             pinned: false,
             name: None,

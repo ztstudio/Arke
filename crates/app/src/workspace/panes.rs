@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Dual pane: splitting a tab and merging two, the panes' layout, and drawing the area under the
-//! title row with the divider between the panes and their shared preview.
+//! Workspace panes: one or two columns, each optionally split into two rows.
+//! A horizontal pair shares a preview and a draggable column divider.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -114,6 +114,116 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Add the bottom row after creating or restoring the first pair.
+    pub(super) fn extend_grid(
+        &mut self,
+        ix: usize,
+        paths: impl IntoIterator<Item = PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        for path in paths.into_iter().take(4 - self.tabs[ix].panes.len()) {
+            let mut pane = self.make_pane(path, None, Instant::now(), window, cx);
+            let tab = &mut self.tabs[ix];
+            pane.free = tab.pinned;
+            tab.panes.push(pane);
+            tab.pair.synced = false;
+            if let Some(compare) = tab.pair.compare.take() {
+                compare.end(cx);
+            }
+        }
+    }
+
+    /// Split a single column, or collapse just that column around the clicked pane.
+    pub(super) fn toggle_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sides.is_some() {
+            self.join_sides(cx);
+        }
+        let ix = self.active;
+        let tab = &self.tabs[ix];
+        let column = tab.column(tab.active_pane);
+        if let Some(bottom) = tab.below(column) {
+            let close = if tab.active_pane == bottom {
+                column
+            } else {
+                bottom
+            };
+            self.close_pane(ix, close, window, cx);
+            return;
+        }
+        let path = self.current_dir(cx);
+        if !self.tabs[ix].is_split() {
+            self.split_tab(ix, path, window, cx);
+            self.tabs[ix].pair.stacked = Some(0);
+        } else {
+            self.add_bottom(column, path, window, cx);
+        }
+    }
+
+    fn add_bottom(
+        &mut self,
+        column: usize,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ix = self.active;
+        self.extend_grid(ix, [path], window, cx);
+        let tab = &mut self.tabs[ix];
+        let bottom = if tab.panes.len() == 3 {
+            tab.pair.stacked = Some(column);
+            2
+        } else {
+            tab.pair.stacked = None;
+            tab.panes.swap(3, 2 + column);
+            2 + column
+        };
+        self.activate_pane(ix, bottom, window, cx);
+    }
+
+    /// Insert a right column without moving the lower pane out of the left column.
+    fn add_right(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let ix = self.active;
+        self.extend_grid(ix, [self.current_dir(cx)], window, cx);
+        self.tabs[ix].panes.swap(1, 2);
+        self.activate_pane(ix, 1, window, cx);
+    }
+
+    pub(super) fn split_grid(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page_shown() && !self.home_open() {
+            return;
+        }
+        if self.sides.is_some() {
+            self.join_sides(cx);
+        }
+        let ix = self.active;
+        let active = self.tabs[ix].active_pane;
+        if self.tabs[ix].panes.len() == 4 {
+            self.unsplit(ix, active, window, cx);
+            return;
+        }
+        if !self.tabs[ix].is_split() {
+            self.split_tab(ix, self.current_dir(cx), window, cx);
+        }
+        let original = self.tabs[ix].panes[active].view.clone();
+        if self.tabs[ix].vertical() {
+            self.add_right(window, cx);
+        }
+        for column in 0..2 {
+            if self.tabs[ix].below(column).is_none() {
+                let path = self.tabs[ix].panes[column]
+                    .view
+                    .read(cx)
+                    .display_path()
+                    .map_or_else(super::home, Path::to_path_buf);
+                self.add_bottom(column, path, window, cx);
+            }
+        }
+        if let Some((tab, pane)) = self.locate(&original) {
+            self.activate_pane(tab, pane, window, cx);
+        }
+    }
+
     /// Unsplits, keeping `keep` and closing the other side, as closing a tab does: Ctrl+Shift+T
     /// brings it back as a tab of its own. Splitting and unsplitting over and over doesn't pile
     /// up tabs (#796). A split put together from two tabs comes apart into them instead (#1300).
@@ -132,6 +242,26 @@ impl Workspace {
             self.close_sides(usize::from(tab.right), window, cx);
             return;
         }
+        if tab.is_grid() {
+            // Remove from the end so earlier indices remain valid. A merged pair
+            // retains its original tab identities when the upper row is kept.
+            let merged = tab.merged.is_some() && keep < 2;
+            let first = if merged { 2 } else { 0 };
+            let closing: Vec<_> = (first..tab.panes.len())
+                .rev()
+                .filter(|&i| i != keep)
+                .map(|i| tab.panes[i].view.clone())
+                .collect();
+            for view in closing {
+                if let Some((ix, pane)) = self.locate(&view) {
+                    self.close_pane(ix, pane, window, cx);
+                }
+            }
+            if merged {
+                self.take_apart(tab_ix, keep, window, cx);
+            }
+            return;
+        }
         if tab.merged.is_some() {
             self.take_apart(tab_ix, keep, window, cx);
             return;
@@ -142,6 +272,11 @@ impl Workspace {
     /// The split button and its command, at the pane `spot`: a second folder beside it (the same
     /// one, Home in a tab without a folder), or back to one with that pane staying.
     pub(super) fn toggle_split(&mut self, spot: Spot, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tabs[spot.tab].vertical() {
+            self.activate_spot(spot, window, cx);
+            self.add_right(window, cx);
+            return;
+        }
         if self.beside(spot).is_some() {
             self.unsplit(spot.tab, spot.pane, window, cx);
             return;
@@ -272,8 +407,11 @@ impl Workspace {
             syncable && pair.is_some_and(|p| p.synced),
             pair.is_some_and(|p| p.compare.is_some()),
         );
+        let tab = &self.tabs[self.active];
         let shared = match &views[..] {
-            [left, right] if split => self.preview_beside([left, right], in_use, ratio, cx),
+            [left, right] if split && !tab.vertical() => {
+                self.preview_beside([left, right], in_use, ratio, cx)
+            }
             _ => None,
         };
         let reserve = shared.map_or(px(0.), crate::explorer::SharedPreview::reserve);
@@ -283,20 +421,24 @@ impl Workspace {
             .collect();
         let last = views.len() - 1;
         for (i, view) in views.iter().enumerate() {
+            let peer = tab.peer(i);
             let info = PaneInfo {
                 split,
                 beside,
+                stacked: tab.below(tab.column(i)).is_some(),
+                vertical: tab.vertical(),
+                grid: tab.is_grid(),
                 active: i == in_use,
-                peer: if beside && !covered(1 - i.min(1)) {
-                    paths[1 - i.min(1)].clone()
+                peer: if beside && !covered(peer) {
+                    paths[peer].clone()
                 } else {
                     None
                 },
                 synced,
                 syncable,
                 comparing,
-                pair_toggles: beside && i == if split { last } else { in_use },
-                share: match (split, i) {
+                pair_toggles: views.len() == 2 && i == if split { last } else { in_use },
+                share: match (split && !tab.vertical(), tab.column(i)) {
                     (false, _) => 1.,
                     (true, 0) => ratio,
                     (true, _) => 1. - ratio,
@@ -516,10 +658,38 @@ impl Workspace {
             )
         });
         // A side showing Home draws it in its place; the other side stays (#1031).
-        let [left, right] = [(0, left_at), (1, right_at)].map(|(side, spot)| {
-            self.render_home_side(side, spot, window, cx)
-                .unwrap_or_else(|| self.view_at(spot).clone().into_any_element())
-        });
+        let tab = &self.tabs[self.active];
+        let mut column = |side, top| {
+            let mut render = |index, spot| {
+                self.render_home_side(index, spot, window, cx)
+                    .unwrap_or_else(|| self.view_at(spot).clone().into_any_element())
+            };
+            let upper = render(side, top);
+            let Some(index) = tab.below(side) else {
+                return upper;
+            };
+            let Some(bottom) = drawn.get(index) else {
+                return upper;
+            };
+            let cell = |content: AnyElement| div().flex_1().min_h_0().w_full().child(content);
+            div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(cell(upper))
+                .child(cell(render(index, bottom)))
+                .into_any_element()
+        };
+        let left = column(0, left_at);
+        if tab.vertical() {
+            return div()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(left)
+                .into_any_element();
+        }
+        let right = column(1, right_at);
         div()
             .relative()
             .flex()
@@ -562,6 +732,7 @@ impl Workspace {
         let into = self.active;
         let on_top = Self::horizontal_tabs(cx);
         if self.too_narrow()
+            || self.tabs[into].is_grid()
             || self.tabs.get(from).is_none_or(Tab::is_split)
             || !self.can_be_beside(from)
         {

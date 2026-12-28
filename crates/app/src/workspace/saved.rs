@@ -288,6 +288,9 @@ impl Workspace {
     // --- Compare folders ---
 
     pub(super) fn toggle_compare(&mut self, cx: &mut Context<Self>) {
+        if self.tabs[self.active].panes.len() > 2 {
+            return;
+        }
         let Some(pair) = self.pair_mut() else {
             return;
         };

@@ -105,6 +105,7 @@ impl Workspace {
             tabs.push(crate::settings::SessionTab {
                 expanded: folds,
                 searches: tab.searches(cx),
+                stacked: tab.pair.stacked,
                 active_pane: tab.active_pane.min(panes.len() - 1),
                 ratio: tab.pair.ratio,
                 pinned: tab.pinned,
@@ -166,6 +167,7 @@ impl Workspace {
             };
             // Compared exactly, as the derived `PartialEq` of `SessionTab` does (the ratio too).
             let want = (
+                tab.pair.stacked,
                 tab.active_pane.min(panes - 1),
                 tab.pair.ratio,
                 tab.pinned,
@@ -174,6 +176,7 @@ impl Workspace {
                 self.tab_page(ix, cx),
             );
             let have = (
+                saved_tab.stacked,
                 saved_tab.active_pane,
                 saved_tab.ratio,
                 saved_tab.pinned,

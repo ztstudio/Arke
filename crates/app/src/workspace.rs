@@ -132,6 +132,7 @@ actions!(
         /// Two panes beside each other, or back to one: the split button (#1960; no key by
         /// default, nor for the two after it).
         ToggleSplit,
+        SplitGrid,
         /// Dual pane: the left side goes to the right and the right one to the left (#2055).
         SwapPanes,
         /// Dual pane: the other pane opens this one's folder (#2055).
@@ -230,6 +231,43 @@ impl Tab {
 
     const fn is_split(&self) -> bool {
         self.panes.len() > 1
+    }
+
+    const fn is_grid(&self) -> bool {
+        self.panes.len() > 2 || self.vertical()
+    }
+
+    const fn vertical(&self) -> bool {
+        self.panes.len() == 2 && self.pair.stacked.is_some()
+    }
+
+    const fn horizontal_pair(&self) -> bool {
+        self.panes.len() == 2 && !self.vertical()
+    }
+
+    fn column(&self, index: usize) -> usize {
+        match (self.panes.len(), index) {
+            (2, _) if self.vertical() => 0,
+            (3, 2) => self.pair.stacked.unwrap_or(0),
+            _ => index % 2,
+        }
+    }
+
+    fn below(&self, column: usize) -> Option<usize> {
+        match self.panes.len() {
+            2 if self.vertical() && column == 0 => Some(1),
+            3 if self.column(2) == column => Some(2),
+            4 => Some(2 + column),
+            _ => None,
+        }
+    }
+
+    fn peer(&self, index: usize) -> usize {
+        if self.panes.len() == 3 && index == 2 {
+            1 - self.column(index)
+        } else {
+            index ^ 1
+        }
     }
 
     /// Whether pane `ix` stays on its folder: those of a pinned tab, but for the side it got by

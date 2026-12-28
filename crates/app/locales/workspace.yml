@@ -2843,6 +2843,24 @@ cmd.prev_tab:
   uk: Попередня вкладка
   sk: Predchádzajúca karta
   cs: Předchozí karta
+cmd.split_grid:
+  en: Toggle four-pane grid
+  zh-TW: 切換四宮格
+  zh-CN: 切换四宫格
+  de: Vier Bereiche ein- oder ausblenden
+  es: Alternar cuadrícula de cuatro paneles
+  pt-BR: Alternar grade de quatro painéis
+  ja: 4 分割表示を切り替え
+  ru: Переключить сетку из четырёх панелей
+  fr: Basculer la grille à quatre volets
+  ko: 4분할 보기 전환
+  th: สลับมุมมองสี่บานหน้าต่าง
+  vi: Bật hoặc tắt lưới bốn ngăn
+  it: Attiva o disattiva la griglia a quattro riquadri
+  pl: Przełącz siatkę czterech paneli
+  uk: Перемкнути сітку з чотирьох панелей
+  sk: Prepnúť mriežku štyroch panelov
+  cs: Přepnout mřížku čtyř panelů
 cmd.toggle_split:
   en: Split into two panes, or back to one
   zh-TW: 分割成兩個窗格／取消分割

@@ -483,6 +483,70 @@ fn a_narrow_window_shows_the_side_in_use(cx: &mut TestAppContext) {
     assert_eq!(sides(&ws, cx), before);
 }
 
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn split_rows_in_each_column(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx, &[r"C:\a"], 1600.);
+    let at = bounds(cx, "toggle-rows").center();
+    cx.simulate_click(at, Modifiers::none());
+    settle(cx);
+    let panes = ws.update(cx, |ws, _| ws.pane_views());
+    assert_eq!(panes.len(), 2);
+    assert_eq!(ws.update(cx, |ws, _| ws.active_pane()), 1);
+    let saved = ws.update(cx, |ws, cx| ws.session_snapshot(cx));
+    assert_eq!(saved.tabs[0].stacked, Some(0));
+    split_button(&ws, cx);
+    let three = ws.update(cx, |ws, _| ws.pane_views());
+    assert_eq!(three.len(), 3);
+    assert_eq!(three[2], panes[1]);
+    three[1].update(cx, |_, cx| cx.emit(ExplorerEvent::ToggleRows));
+    settle(cx);
+    layout(cx, TabLayout::Vertical);
+    let four = ws.update(cx, |ws, _| ws.pane_views());
+    assert_eq!(four.len(), 4);
+    assert_eq!(ws.update(cx, |ws, _| ws.active_pane()), 3);
+    four[3].update(cx, |_, cx| cx.emit(ExplorerEvent::FocusOtherPane));
+    settle(cx);
+    assert_eq!(ws.update(cx, |ws, _| ws.active_pane()), 0);
+
+    // Keep the lower left pane, leaving only the right column split.
+    four[2].update(cx, |_, cx| cx.emit(ExplorerEvent::ToggleRows));
+    settle(cx);
+    let saved = ws.update(cx, |ws, cx| ws.session_snapshot(cx));
+    assert_eq!(saved.tabs[0].stacked, Some(1));
+    let three = ws.update(cx, |ws, _| ws.pane_views());
+    assert_eq!(
+        three,
+        vec![four[2].clone(), four[1].clone(), four[3].clone()]
+    );
+    cx.dispatch_action(crate::workspace::SplitGrid);
+    settle(cx);
+    let restored = ws.update(cx, |ws, _| ws.pane_views());
+    assert_eq!(restored.len(), 4);
+    assert_eq!(restored[3], four[3]);
+    assert_eq!(restored[0], four[2]);
+}
+
+#[gpui::test]
+#[cfg_attr(not(windows), ignore = "written with Windows paths")]
+fn grid_from_two_tab_strips_keeps_the_active_folder(cx: &mut TestAppContext) {
+    let (ws, cx) = window(cx, ABC, 1600.);
+    split_button(&ws, cx);
+    go(&ws, cx, r"C:\c\one");
+    cx.dispatch_action(crate::workspace::SplitGrid);
+    settle(cx);
+    let grid = ws.update(cx, |ws, _| ws.pane_views());
+    assert_eq!(grid.len(), 4);
+    wait_until(cx, &grid[3], "lower right", loaded(r"C:\c\one"));
+    grid[3].update(cx, |_, cx| cx.emit(ExplorerEvent::ToggleSplit));
+    settle(cx);
+    assert_eq!(
+        ws.update(cx, |ws, _| ws.pane_views()),
+        vec![grid[3].clone()]
+    );
+    assert_eq!(active_folder(&ws, cx), r"C:\c\one");
+}
+
 /// The commands: split and back, the sides exchanged, and this folder on the other side.
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]

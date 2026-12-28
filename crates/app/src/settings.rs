@@ -469,12 +469,14 @@ pub(crate) enum StartLocation {
     Folder,
 }
 
-/// A saved tab: the folder of each of its one or two panes.
+/// A saved tab with up to four folders in row-major order.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct SessionTab {
     pub(crate) panes: Vec<PathBuf>,
     #[serde(default)]
     pub(crate) active_pane: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) stacked: Option<usize>,
     #[serde(default = "half")]
     pub(crate) ratio: f32,
     /// Pinned tabs stay at the top of the list and are spared by "Close other tabs".
@@ -623,6 +625,7 @@ impl SessionTab {
     /// are spelled.
     pub(crate) fn shows_same(&self, other: &Self) -> bool {
         (self.home, self.page) == (other.home, other.page)
+            && self.stacked == other.stacked
             && self.panes.len() == other.panes.len()
             && (self.panes.iter())
                 .zip(&other.panes)

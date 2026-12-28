@@ -35,6 +35,7 @@ use crate::explorer::Explorer;
 pub(crate) struct MovedTab {
     panes: Vec<KeptPane>,
     active_pane: usize,
+    stacked: Option<usize>,
     ratio: f32,
     pinned: bool,
     /// The name a pinned tab was given.
@@ -412,6 +413,7 @@ impl Workspace {
             .filter_map(|p| KeptPane::of(p.view.read(cx)))
             .collect();
         (!panes.is_empty()).then(|| MovedTab {
+            stacked: tab.pair.stacked,
             active_pane: tab.active_pane.min(panes.len() - 1),
             ratio: tab.pair.ratio,
             pinned: tab.pinned,
@@ -475,12 +477,15 @@ impl Workspace {
         if let Some(second) = moved.panes.get(1) {
             // On top it goes to both sides, or becomes two tabs (`settle_tabs`).
             self.split_tab(ix, second.path.clone(), window, cx);
+            let paths = moved.panes.iter().skip(2).map(|pane| pane.path.clone());
+            self.extend_grid(ix, paths, window, cx);
         }
         let Some(tab) = self.tabs.get_mut(ix) else {
             return;
         };
+        tab.pair.stacked = moved.stacked;
         tab.pair.ratio = moved.ratio.clamp(0.2, 0.8);
-        tab.pair.synced = moved.synced && tab.is_split();
+        tab.pair.synced = moved.synced && tab.panes.len() == 2;
         let (id, side) = (tab.id, moved.active_pane.min(tab.panes.len() - 1));
         self.active = ix;
         self.restore_panes(ix, moved.panes, true, window, cx);

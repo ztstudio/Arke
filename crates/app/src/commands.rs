@@ -274,6 +274,7 @@ pub(crate) static COMMANDS: &[Command] = &[
     // No keys by default: which ones other file managers use for the split differs, and everyone
     // who asked wanted to choose their own (#1960, #2055, #2278).
     command!("toggle_split", WORKSPACE, [], crate::workspace::ToggleSplit),
+    command!("split_grid", WORKSPACE, [], crate::workspace::SplitGrid),
     command!("swap_panes", WORKSPACE, [], crate::workspace::SwapPanes),
     command!(
         "same_folder_in_other_pane",

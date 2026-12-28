@@ -71,6 +71,7 @@ icons![
     // The List view (#364): names running down a column and on into the next
     ViewFlow => "view-flow",
     Split => "split",
+    SplitRows => "split-rows",
     Density => "density",
     Preview => "preview",
     Cloud => "cloud",

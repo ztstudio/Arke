@@ -36,6 +36,9 @@ pub(super) fn side_min() -> Pixels {
 
 /// What two folders beside each other share.
 pub(super) struct Pair {
+    /// With two panes, Some(0) means a single stacked column. With three
+    /// panes this identifies the column containing the third pane.
+    pub(super) stacked: Option<usize>,
     /// Width fraction of the left one.
     pub(super) ratio: f32,
     /// Synchronized browsing.
@@ -47,6 +50,7 @@ pub(super) struct Pair {
 impl Default for Pair {
     fn default() -> Self {
         Self {
+            stacked: None,
             ratio: 0.5,
             synced: false,
             compare: None,
@@ -94,6 +98,7 @@ pub(super) struct Spot {
 pub(super) struct Shown {
     left: Spot,
     right: Option<Spot>,
+    bottom: [Option<Spot>; 2],
     /// Which of them is in use.
     active: usize,
 }
@@ -103,20 +108,23 @@ impl Shown {
         Self {
             left: spot,
             right: None,
+            bottom: [None; 2],
             active: 0,
         }
     }
 
-    /// Two folders beside each other.
+    /// At least two folders are visible.
     pub(super) const fn is_two(&self) -> bool {
         self.right.is_some()
     }
 
     pub(super) fn spots(&self) -> impl Iterator<Item = Spot> + use<> {
-        [Some(self.left), self.right].into_iter().flatten()
+        [Some(self.left), self.right, self.bottom[0], self.bottom[1]]
+            .into_iter()
+            .flatten()
     }
 
-    /// The left one (0) or the right one (1).
+    /// Pane at a row-major index.
     pub(super) fn get(&self, side: usize) -> Option<Spot> {
         self.spots().nth(side)
     }
@@ -125,17 +133,14 @@ impl Shown {
         self.spots().position(|s| s == spot)
     }
 
-    /// Which of them is in use: 0 the left one, 1 the right one.
+    /// Index of the active pane in row-major order.
     pub(super) const fn active(&self) -> usize {
         self.active
     }
 
     /// The one in use alone.
     fn alone(&self) -> Self {
-        match self.right {
-            Some(right) if self.active == 1 => Self::one(right),
-            _ => Self::one(self.left),
-        }
+        Self::one(self.get(self.active).unwrap_or(self.left))
     }
 }
 
@@ -160,7 +165,8 @@ impl Workspace {
             return Shown {
                 left: here(0),
                 right: Some(here(1)),
-                active: tab.active_pane.min(1),
+                bottom: [2, 3].map(|i| tab.panes.get(i).map(|_| here(i))),
+                active: tab.active_pane,
             };
         }
         let Some(other) = self.beside_tab().map(|tab| Spot { tab, pane: 0 }) else {
@@ -170,12 +176,14 @@ impl Workspace {
             Shown {
                 left: other,
                 right: Some(here(0)),
+                bottom: [None; 2],
                 active: 1,
             }
         } else {
             Shown {
                 left: here(0),
                 right: Some(other),
+                bottom: [None; 2],
                 active: 0,
             }
         }
@@ -187,7 +195,10 @@ impl Workspace {
     pub(super) fn drawn(&self) -> Shown {
         let shown = self.shown();
         let whole_width = |spot| self.takes_whole_width(self.view_at(spot).entity_id());
-        if !shown.is_two() || self.too_narrow() || shown.spots().any(whole_width) {
+        if !shown.is_two()
+            || (self.too_narrow() && !self.tabs[self.active].vertical())
+            || shown.spots().any(whole_width)
+        {
             shown.alone()
         } else {
             shown
@@ -233,7 +244,7 @@ impl Workspace {
         if self.tabs.get(spot.tab)?.is_split() {
             return Some(Spot {
                 tab: spot.tab,
-                pane: 1 - spot.pane.min(1),
+                pane: self.tabs[spot.tab].peer(spot.pane),
             });
         }
         let shown = self.shown();
@@ -278,7 +289,7 @@ impl Workspace {
     /// folder, so there would be nothing to repeat.
     pub(super) fn pair_syncable(&self) -> bool {
         let shown = self.shown();
-        shown.is_two() && shown.spots().all(|s| !self.tabs[s.tab].pinned)
+        shown.spots().count() == 2 && shown.spots().all(|s| !self.tabs[s.tab].pinned)
     }
 
     /// Makes the pane `spot` the one in use.
@@ -586,6 +597,7 @@ impl Workspace {
                 saved[1].unwrap_or(first_right),
             ],
             pair: Pair {
+                stacked: None,
                 ratio: split.ratio.clamp(0.2, 0.8),
                 synced: split.synced,
                 compare: None,
@@ -726,8 +738,9 @@ impl Workspace {
     pub(super) fn swap_sides(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let tab = &mut self.tabs[self.active];
         if tab.is_split() {
-            tab.panes.swap(0, 1);
-            tab.active_pane = 1 - tab.active_pane.min(1);
+            let peer = tab.peer(tab.active_pane);
+            tab.panes.swap(tab.active_pane, peer);
+            tab.active_pane = peer;
         } else if let Some(sides) = &mut self.sides {
             sides.shown.swap(0, 1);
             for tab in &mut self.tabs {
@@ -783,8 +796,15 @@ impl Workspace {
     /// window) ends up here.
     pub(super) fn settle_tabs(&mut self, cx: &mut Context<Self>) {
         if Self::horizontal_tabs(cx) {
-            if self.tabs.iter().any(Tab::is_split) {
+            // Grids stay together as a single tab in either tab layout.
+            if self.tabs.iter().any(Tab::horizontal_pair) {
                 self.part_split_tabs(cx);
+            }
+            if self.sides.is_some()
+                && (self.tabs[self.active].is_grid()
+                    || self.beside_tab().is_some_and(|ix| self.tabs[ix].is_grid()))
+            {
+                self.drop_sides(cx);
             }
             self.settle_sides(cx);
             if self.sides.is_none() {
@@ -797,7 +817,7 @@ impl Workspace {
         }
     }
 
-    /// Tabs on top: takes every split tab apart. With the active one split, its halves are what
+    /// Tabs on top: takes every horizontal pair apart. With the active one split, its halves are what
     /// the two sides show and the others' halves go to their sides too; otherwise the window
     /// showed one folder and still does, the halves side by side among the tabs.
     fn part_split_tabs(&mut self, cx: &mut Context<Self>) {
@@ -805,11 +825,11 @@ impl Workspace {
             return;
         };
         let in_use = front.view().entity_id();
-        let two = self.sides.is_some() || front.is_split();
+        let two = self.sides.is_some() || front.horizontal_pair();
         let front = front.is_split().then_some(front.id);
         let mut halves = Vec::new();
         for tab in std::mem::take(&mut self.tabs) {
-            if !tab.is_split() {
+            if !tab.horizontal_pair() {
                 self.tabs.push(tab);
                 continue;
             }
@@ -851,7 +871,7 @@ impl Workspace {
     /// Tabs in the sidebar: the two tabs shown become one split tab where the left one was, and
     /// so do the split tabs taken apart when the tabs moved to the top, while the tabs are still
     /// the same ones. The others keep their order.
-    fn join_sides(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn join_sides(&mut self, cx: &mut Context<Self>) {
         let shown = self.shown();
         let (left, right) = (shown.get(0), shown.get(1));
         let Some(mut sides) = self.sides.take() else {

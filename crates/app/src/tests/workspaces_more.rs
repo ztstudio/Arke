@@ -188,6 +188,7 @@ fn expanded_folders_that_cannot_come_back_are_dropped(cx: &mut TestAppContext) {
     let tab = SessionTab {
         panes: vec![p(r"C:\t")],
         active_pane: 0,
+        stacked: None,
         ratio: 0.5,
         pinned: false,
         name: None,

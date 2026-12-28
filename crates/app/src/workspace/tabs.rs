@@ -490,6 +490,7 @@ impl Workspace {
             page,
             active_pane: tab.active_pane.min(panes.len() - 1),
             pair: Pair {
+                stacked: tab.pair.stacked,
                 ratio: tab.pair.ratio,
                 synced: tab.pair.synced,
                 compare: None,
@@ -673,6 +674,7 @@ impl Workspace {
         }
         if let Some(second) = second {
             self.split_tab(at, second, window, cx);
+            self.extend_grid(at, paths, window, cx);
             if let Some(tab) = self.tabs.get_mut(at) {
                 tab.pair = closed.pair;
             }
@@ -979,7 +981,7 @@ impl Workspace {
             self.close_tab(tab_ix, window, cx);
             return;
         }
-        let side = tab.active_pane.min(1);
+        let side = tab.active_pane;
         self.close_pane(tab_ix, side, window, cx);
     }
 
@@ -995,7 +997,7 @@ impl Workspace {
         let Some(tab) = self.tabs.get(tab_ix).filter(|t| t.is_split()) else {
             return;
         };
-        let side = side.min(1);
+        let side = side.min(tab.panes.len() - 1);
         if let Some(kept) = KeptPane::of(tab.panes[side].view.read(cx)) {
             // Reopens next to the tab, on the side it was on.
             self.closed.push(ClosedTab {
@@ -1013,12 +1015,37 @@ impl Workspace {
         }
         let tab = &mut self.tabs[tab_ix];
         // Dropping the pane stops its directory service, watchers and searches.
-        let closed = tab.panes.remove(side);
-        tab.active_pane = 0;
-        tab.merged = None;
-        if let Some(compare) = std::mem::take(&mut tab.pair).compare {
+        let column = tab.column(side);
+        let stacked = match tab.panes.len() {
+            4 => Some(1 - column),
+            3 if tab.below(column).is_none() => Some(0),
+            _ => None,
+        };
+        let active = tab.view().entity_id();
+        let remove = if side < 2
+            && !tab.vertical()
+            && let Some(bottom) = tab.below(column)
+        {
+            tab.panes.swap(side, bottom);
+            bottom
+        } else {
+            side
+        };
+        let closed = tab.panes.remove(remove);
+        tab.active_pane = tab
+            .panes
+            .iter()
+            .position(|p| p.view.entity_id() == active)
+            .unwrap_or(column.min(tab.panes.len() - 1));
+        if side < 2 {
+            tab.merged = None;
+        }
+        if !tab.is_split()
+            && let Some(compare) = std::mem::take(&mut tab.pair).compare
+        {
             compare.end(cx);
         }
+        tab.pair.stacked = stacked;
         drop(closed);
         self.active = tab_ix;
         self.focus_active(window, cx);

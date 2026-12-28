@@ -159,15 +159,21 @@ impl Workspace {
             next = tab_ix + 1;
             if let Some(second) = saved.panes.get(1) {
                 self.split_tab(tab_ix, second.clone(), window, cx);
+                self.extend_grid(tab_ix, saved.panes.iter().skip(2).cloned(), window, cx);
                 if let Some(tab) = self.tabs.get_mut(tab_ix) {
-                    tab.active_pane = saved.active_pane.min(1);
+                    tab.active_pane = saved.active_pane.min(tab.panes.len() - 1);
+                    tab.pair.stacked = match tab.panes.len() {
+                        2 => saved.stacked.map(|_| 0),
+                        3 => Some(saved.stacked.unwrap_or(0).min(1)),
+                        _ => None,
+                    };
                     tab.pair.ratio = saved.ratio.clamp(0.2, 0.8);
                 }
             }
             if let Some(tab) = self.tabs.get_mut(tab_ix) {
                 tab.pinned = saved.pinned;
                 tab.name = saved.name.clone().filter(|_| saved.pinned);
-                tab.pair.synced = saved.synced && tab.is_split();
+                tab.pair.synced = saved.synced && tab.panes.len() == 2;
                 tab.keep_searches(&saved.searches, cx);
                 // The folders that were expanded in each side's list open again once it is
                 // listed (#760); only a saved workspace has them.

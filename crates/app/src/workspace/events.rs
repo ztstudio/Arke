@@ -210,6 +210,14 @@ impl Workspace {
                 self.active_view()
                     .update(cx, |e, cx| e.create_on_arrival(kind, dir, cx));
             }
+            ExplorerEvent::ToggleRows => {
+                self.activate_pane(tab_ix, pane_ix, window, cx);
+                self.toggle_rows(window, cx);
+            }
+            ExplorerEvent::SplitGrid => {
+                self.activate_pane(tab_ix, pane_ix, window, cx);
+                self.split_grid(window, cx);
+            }
             ExplorerEvent::ToggleSplit => {
                 self.toggle_split(
                     Spot {
@@ -306,7 +314,11 @@ impl Workspace {
                 self.import_settings_from_menu(path.clone(), window, cx);
             }
             ExplorerEvent::FocusOtherPane => {
-                if let Some(beside) = self.beside(Spot {
+                let tab = &self.tabs[tab_ix];
+                if tab.is_grid() {
+                    let next = (pane_ix + 1) % tab.panes.len();
+                    self.activate_pane(tab_ix, next, window, cx);
+                } else if let Some(beside) = self.beside(Spot {
                     tab: tab_ix,
                     pane: pane_ix,
                 }) {

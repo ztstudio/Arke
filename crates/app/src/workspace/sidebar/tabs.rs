@@ -455,15 +455,17 @@ impl Sidebar {
         tab: &TabRow,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
+        // Three or four folder icons leave only an ellipsis for each name.
+        let compact = tab.titles.len() > 2;
         let mut icons = self.tab_icons(tab, cx).into_iter();
         tab.titles
             .iter()
             .cloned()
             .enumerate()
             .map(|(pane, title)| {
-                let icon = Self::tab_icon(tab, pane, icons.next().flatten());
+                let icon = (!compact).then(|| Self::tab_icon(tab, pane, icons.next().flatten()));
                 div()
-                    .id(("tab-half", ix * 2 + pane))
+                    .id(("tab-half", ix * 4 + pane))
                     .debug_selector(move || format!("tab-half-{ix}-{pane}"))
                     .flex_1()
                     .min_w_0()
@@ -471,13 +473,13 @@ impl Sidebar {
                     // The tab's own 4 px and this 4 make the 8 a single tab's icon starts at, so the
                     // folder icons of the two line up (#1504).
                     .pl(theme::s_4())
-                    .pr(theme::s_6())
+                    .pr(if compact { theme::s_4() } else { theme::s_6() })
                     .flex()
                     .items_center()
                     .gap(theme::s_6())
                     .rounded(theme::r_4())
                     .when(active_pane == Some(pane), |d| d.bg(theme::signal_wash()))
-                    .child(icon)
+                    .children(icon)
                     .child(div().min_w_0().truncate().child(title))
                     .on_click(self.on_window(move |this, e: &ClickEvent, window, cx| {
                         cx.stop_propagation();

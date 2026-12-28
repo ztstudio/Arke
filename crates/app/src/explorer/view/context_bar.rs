@@ -432,14 +432,41 @@ impl Explorer {
                             }
                         });
                     let split = split_button(
-                        self.pane.beside,
+                        self.pane.beside && !self.pane.vertical,
                         place,
-                        cx.listener(|_, _: &ClickEvent, _, cx| {
-                            cx.emit(ExplorerEvent::ToggleSplit);
+                        cx.listener(|_, event: &ClickEvent, _, cx| {
+                            cx.emit(if event.modifiers().shift {
+                                ExplorerEvent::SplitGrid
+                            } else {
+                                ExplorerEvent::ToggleSplit
+                            });
                         }),
                         cx,
                     );
-                    tools.push(self.bar_item(Item::Split, split, cx));
+                    let label = if self.pane.stacked {
+                        t!("ctx.rows_off")
+                    } else {
+                        t!("ctx.rows_on")
+                    };
+                    let rows = crate::components::Toggle::new(
+                        "toggle-rows",
+                        Icon::SplitRows,
+                        label.clone(),
+                        self.pane.stacked,
+                    )
+                    .into_div()
+                    .toolbar_button(
+                        "toggle-rows",
+                        cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(ExplorerEvent::ToggleRows)),
+                    )
+                    .tooltip_below(label.to_string());
+                    let buttons = div()
+                        .flex()
+                        .items_center()
+                        .gap(theme::s_4())
+                        .child(split)
+                        .child(rows);
+                    tools.push(self.bar_item(Item::Split, buttons, cx));
                 }
                 _ => {}
             }
@@ -770,7 +797,7 @@ impl Explorer {
         };
         // The preview and split toggles, which never fold, unless hidden.
         let fixed = toggle
-            * f32::from(u8::from(bar.shows(Item::Preview)) + u8::from(bar.shows(Item::Split)));
+            * f32::from(u8::from(bar.shows(Item::Preview)) + 2 * u8::from(bar.shows(Item::Split)));
         // The view options button: padding, the view's icon, a gap and the chevron.
         let view = theme::s_6() * 2. + theme::icon() + theme::s_2() + theme::icon_sm();
         let parts = RowParts {
@@ -1344,6 +1371,11 @@ fn split_button(
         t!("ctx.split_on")
     };
     let tip = crate::commands::with_key(&label, "toggle_split", cx);
+    let tip = format!(
+        "{tip} · {}  {}",
+        t!("ctx.shift_click"),
+        t!("cmd.split_grid")
+    );
     crate::components::Toggle::new(
         // Different ids per state so the old tooltip ("Split into two panes") doesn't linger
         // after the click.
